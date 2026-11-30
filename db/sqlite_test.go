@@ -1,31 +1,32 @@
 package db
 
 import (
+	"path/filepath"
 	"testing"
 
-	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/google/go-cmp/cmp"
-	"github.com/jmoiron/sqlx"
 	"github.com/marcus-crane/gunslinger/models"
 )
 
 func TestSqliteStore_GetRecent(t *testing.T) {
 	t.Parallel()
 
-	query := "SELECT id, created_at, title, subtitle, category, is_active, duration_ms, source, image, dominant_colours FROM db_media_items ORDER BY created_at desc LIMIT 7"
-	rows := sqlmock.NewRows([]string{"id", "created_at", "title", "subtitle", "category", "is_active", "duration_ms", "source", "image", "dominant_colours"}).
-		AddRow(1, 0, "blah", "", "", false, 0, "", "", models.SerializableColours{}).
-		AddRow(2, 0, "bleh", "", "", false, 0, "", "", models.SerializableColours{})
+	p := testSqliteStore(t)
+	insertItems(t, p,
+		models.MediaItem{CreatedAt: 1, Title: "bleh"},
+		models.MediaItem{CreatedAt: 2, Title: "blah"},
+	)
 
-	p := fakeSqliteStore(t, query, rows)
 	want := []models.ComboDBMediaItem{
 		{
-			ID:    "1",
-			Title: "blah",
+			ID:        "2",
+			OccuredAt: 2,
+			Title:     "blah",
 		},
 		{
-			ID:    "2",
-			Title: "bleh",
+			ID:        "1",
+			OccuredAt: 1,
+			Title:     "bleh",
 		},
 	}
 	got, err := p.GetRecent()
@@ -40,14 +41,16 @@ func TestSqliteStore_GetRecent(t *testing.T) {
 func TestSqliteStore_GetNewest(t *testing.T) {
 	t.Parallel()
 
-	query := "SELECT id, created_at, title, subtitle, category, is_active, duration_ms, source, image, dominant_colours FROM db_media_items ORDER BY created_at desc LIMIT 1"
-	rows := sqlmock.NewRows([]string{"id", "created_at", "title", "subtitle", "category", "is_active", "duration_ms", "source", "image", "dominant_colours"}).
-		AddRow(1, 0, "blah", "", "", false, 0, "", "", models.SerializableColours{})
+	p := testSqliteStore(t)
+	insertItems(t, p,
+		models.MediaItem{CreatedAt: 1, Title: "bleh"},
+		models.MediaItem{CreatedAt: 2, Title: "blah"},
+	)
 
-	p := fakeSqliteStore(t, query, rows)
 	want := models.ComboDBMediaItem{
-		ID:    "1",
-		Title: "blah",
+		ID:        "2",
+		OccuredAt: 2,
+		Title:     "blah",
 	}
 	got, err := p.GetNewest()
 	if err != nil {
@@ -58,17 +61,44 @@ func TestSqliteStore_GetNewest(t *testing.T) {
 	}
 }
 
-func fakeSqliteStore(t *testing.T, query string, rows *sqlmock.Rows) Store {
-	db, mock, err := sqlmock.New()
+func testSqliteStore(t *testing.T) Store {
+	t.Helper()
+
+	store, err := NewSqliteStore(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	db := store.(*SqliteStore).DB
 	t.Cleanup(func() {
 		db.Close()
 	})
 
-	mock.ExpectQuery(query).WillReturnRows(rows)
-	return &SqliteStore{
-		DB: sqlx.NewDb(db, "sqlmock"),
+	// No migration in this repo creates db_media_items, so the test creates a minimal version of it.
+	createTable := `
+	CREATE TABLE db_media_items (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		created_at INTEGER,
+		title TEXT,
+		subtitle TEXT,
+		category TEXT,
+		is_active BOOLEAN,
+		duration_ms INTEGER,
+		source TEXT,
+		image TEXT,
+		dominant_colours TEXT
+	)`
+	if _, err := db.Exec(createTable); err != nil {
+		t.Fatal(err)
+	}
+	return store
+}
+
+func insertItems(t *testing.T, store Store, items ...models.MediaItem) {
+	t.Helper()
+
+	for _, item := range items {
+		if err := store.Insert(item); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
