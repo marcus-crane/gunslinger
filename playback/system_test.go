@@ -2,6 +2,7 @@ package playback
 
 import (
 	"database/sql"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -572,4 +573,86 @@ func TestPlaybackSystem_GetMediaItemByID(t *testing.T) {
 
 	_, err = ps.GetMediaItemByID("plex:movie:does-not-exist")
 	assert.ErrorIs(t, err, sql.ErrNoRows)
+}
+
+func TestPlaybackSystem_AuthorField(t *testing.T) {
+	// 1. Existing rows migrated from v5 default to an empty author string.
+	db, err := sqlx.Connect("sqlite", ":memory:")
+	require.NoError(t, err)
+	defer db.Close()
+
+	goose.SetBaseFS(migrations.GetMigrations())
+	require.NoError(t, goose.SetDialect("sqlite3"))
+	require.NoError(t, goose.UpTo(db.DB, ".", 5))
+
+	_, err = db.Exec(`
+		INSERT INTO media_items (id, title, subtitle, category, duration, source, image, dominant_colours)
+		VALUES ('legacy:movie:1', 'legacy film', 'old director', 'movie', 90000, 'plex', '', '')`)
+	require.NoError(t, err)
+
+	require.NoError(t, goose.Up(db.DB, "."))
+
+	ps := &PlaybackSystem{db: db}
+	legacy, err := ps.GetMediaItemByID("legacy:movie:1")
+	require.NoError(t, err)
+	assert.Equal(t, "", legacy.Author)
+
+	// 2. Explicit author is persisted and surfaced across read paths and JSON output.
+	update := Update{
+		MediaItem: MediaItem{
+			Title:           "a film",
+			Subtitle:        "some director",
+			Author:          "some director",
+			Category:        string(Movie),
+			Duration:        120000,
+			Source:          string(Plex),
+			Image:           "https://example.com/film.jpg",
+			DominantColours: models.SerializableColours{"#112233"},
+		},
+		Elapsed: 10 * time.Second,
+		Status:  StatusPlaying,
+	}
+	mediaID := GenerateMediaID(&update)
+	require.NoError(t, ps.UpdatePlaybackState(update))
+
+	item, err := ps.GetMediaItemByID(mediaID)
+	require.NoError(t, err)
+	assert.Equal(t, "some director", item.Author)
+
+	active, err := ps.GetActivePlayback()
+	require.NoError(t, err)
+	require.Len(t, active, 1)
+	assert.Equal(t, "some director", active[0].Author)
+
+	bySource, err := ps.GetActivePlaybackBySource(string(Plex))
+	require.NoError(t, err)
+	require.Len(t, bySource, 1)
+	assert.Equal(t, "some director", bySource[0].Author)
+
+	current, err := ps.CurrentPlayback()
+	require.NoError(t, err)
+	require.Len(t, current, 1)
+	assert.Equal(t, "some director", current[0].Author)
+
+	payload, err := json.Marshal(current)
+	require.NoError(t, err)
+	var decoded []map[string]any
+	require.NoError(t, json.Unmarshal(payload, &decoded))
+	require.Len(t, decoded, 1)
+	assert.Equal(t, "some director", decoded[0]["author"])
+
+	// 3. History also surfaces explicit author (and JSON always emits the field, even when empty).
+	require.NoError(t, ps.DeactivateBySource(string(Plex)))
+	history, err := ps.GetHistory(1)
+	require.NoError(t, err)
+	require.Len(t, history, 1)
+	assert.Equal(t, "some director", history[0].Author)
+
+	emptyPayload, err := json.Marshal(FullPlaybackEntry{})
+	require.NoError(t, err)
+	var emptyDecoded map[string]any
+	require.NoError(t, json.Unmarshal(emptyPayload, &emptyDecoded))
+	val, exists := emptyDecoded["author"]
+	assert.True(t, exists)
+	assert.Equal(t, "", val)
 }

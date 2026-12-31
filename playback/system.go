@@ -130,8 +130,8 @@ func (ps *PlaybackSystem) UpdatePlaybackState(update Update) error {
 	// exists (ie; we've played it before) then we don't care, a no-op is perfectly fine.
 	_, err = tx.NamedExec(`
 	  INSERT INTO media_items
-	  (id, title, subtitle, category, duration, source, image, dominant_colours)
-	  VALUES (:id, :title, :subtitle, :category, :duration, :source, :image, :dominant_colours)
+	  (id, title, subtitle, author, category, duration, source, image, dominant_colours)
+	  VALUES (:id, :title, :subtitle, :author, :category, :duration, :source, :image, :dominant_colours)
 	  ON CONFLICT (id) DO NOTHING`,
 		update.MediaItem)
 	if err != nil {
@@ -210,7 +210,7 @@ func (ps *PlaybackSystem) GetActivePlayback() ([]FullPlaybackEntry, error) {
 
 	err := ps.db.Select(&results, `
 	  SELECT
-	    m.id, m.title, m.subtitle, m.category, m.duration, m.source, m.image, m.dominant_colours,
+	    m.id, m.title, m.subtitle, m.author, m.category, m.duration, m.source, m.image, m.dominant_colours,
 		p.id as playback_id, p.created_at, p.elapsed, p.status, p.is_active, p.updated_at, p.state_changed_at
 	  FROM media_items m
 	  JOIN playback_entries p ON m.id = p.media_id
@@ -226,7 +226,7 @@ func (ps *PlaybackSystem) GetActivePlaybackBySource(source string) ([]FullPlayba
 
 	err := ps.db.Select(&results, `
 	  SELECT
-	    m.id, m.title, m.subtitle, m.category, m.duration, m.source, m.image, m.dominant_colours,
+	    m.id, m.title, m.subtitle, m.author, m.category, m.duration, m.source, m.image, m.dominant_colours,
 		p.id as playback_id, p.created_at, p.elapsed, p.status, p.is_active, p.updated_at, p.state_changed_at
 	  FROM media_items m
 	  JOIN playback_entries p ON m.id = p.media_id
@@ -281,7 +281,7 @@ func (ps *PlaybackSystem) GetHistory(limit int) ([]FullPlaybackEntry, error) {
 
 	err := ps.db.Select(&results, `
 	  SELECT
-	    m.id, m.title, m.subtitle, m.category, m.duration, m.source, m.image, m.dominant_colours,
+	    m.id, m.title, m.subtitle, m.author, m.category, m.duration, m.source, m.image, m.dominant_colours,
 		p.id as playback_id, p.created_at, p.elapsed, p.status, p.is_active, p.updated_at, p.state_changed_at
 	  FROM media_items m
 	  JOIN playback_entries p ON m.id = p.media_id
@@ -296,7 +296,7 @@ func (ps *PlaybackSystem) GetHistory(limit int) ([]FullPlaybackEntry, error) {
 func (ps *PlaybackSystem) GetMediaItemByID(id string) (MediaItem, error) {
 	var item MediaItem
 	err := ps.db.Get(&item, `
-	  SELECT id, title, subtitle, category, duration, source, image, dominant_colours
+	  SELECT id, title, subtitle, author, category, duration, source, image, dominant_colours
 	  FROM media_items WHERE id = ?`, id)
 	return item, err
 }

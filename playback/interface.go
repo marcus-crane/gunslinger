@@ -71,11 +71,12 @@ type PlaybackEntry struct {
 // It's generic enough to support differences in media types such as music tracks needing a title,
 // album name and artist while a game may need a title, developer name and year. Currently, each
 // media source scraper is responsible for constructing the appropriate titles such as joining
-// a movie name and year into a title field. In future, an explicit author field may be added.
+// a movie name and year into a title field.
 type MediaItem struct {
 	ID              string                     `db:"id"`
 	Title           string                     `db:"title"`
 	Subtitle        string                     `db:"subtitle"`
+	Author          string                     `db:"author"`
 	Category        string                     `db:"category"`
 	Duration        int                        `db:"duration"`
 	Source          string                     `db:"source"`
@@ -90,6 +91,7 @@ type FullPlaybackEntry struct {
 	ID              string                     `db:"id" json:"id"`
 	Title           string                     `db:"title" json:"title"`
 	Subtitle        string                     `db:"subtitle" json:"subtitle"`
+	Author          string                     `db:"author" json:"author"`
 	Category        string                     `db:"category" json:"category"`
 	Duration        int                        `db:"duration" json:"duration_ms"` // TODO: Drop _ms suffix
 	Source          string                     `db:"source" json:"source"`

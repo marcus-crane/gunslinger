@@ -126,13 +126,18 @@ func GetCurrentlyPlaying(cfg config.Config, ps *playback.PlaybackSystem, client 
 		}
 
 		var subtitle string
+		var author string
 
 		if mediaItem.Type == "movie" {
 			if len(mediaItem.Director) > 0 {
 				subtitle = mediaItem.Director[0].Name
+				author = mediaItem.Director[0].Name
 			}
 		} else {
 			subtitle = mediaItem.GrandparentTitle
+			if mediaItem.Type == "track" {
+				author = mediaItem.GrandparentTitle
+			}
 		}
 
 		// If an item is stopped, it'll just not be here at all
@@ -148,6 +153,7 @@ func GetCurrentlyPlaying(cfg config.Config, ps *playback.PlaybackSystem, client 
 			MediaItem: playback.MediaItem{
 				Title:    title,
 				Subtitle: subtitle,
+				Author:   author,
 				Category: mediaItem.Type,
 				Duration: mediaItem.Duration,
 				Source:   string(playback.Plex),
