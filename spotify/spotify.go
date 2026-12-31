@@ -283,6 +283,7 @@ func (c *Client) rehydratePlaybackState(ps *playback.PlaybackSystem) {
 		MediaItem: playback.MediaItem{
 			Title:           state.Title,
 			Subtitle:        state.Subtitle,
+			Author:          state.Author,
 			Category:        state.Category,
 			Duration:        state.Duration,
 			Source:          state.Source,
@@ -434,6 +435,7 @@ func (c *Client) handleMessage(msg dealer.Message, ps *playback.PlaybackSystem) 
 
 			update.MediaItem.Title = track.GetName()
 			update.MediaItem.Subtitle = track.GetArtist()[0].GetName()
+			update.MediaItem.Author = track.GetArtist()[0].GetName()
 			update.MediaItem.Category = "track"
 
 			coverId = pullAlbumCoverId(&track)

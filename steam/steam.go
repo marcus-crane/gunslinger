@@ -134,15 +134,18 @@ func GetCurrentlyPlaying(cfg config.Config, ps *playback.PlaybackSystem, client 
 	game := gameDetailResponse[gameId].Data
 
 	developer := "Unknown Developer"
+	var author string
 
 	if len(game.Developers) > 0 {
 		developer = game.Developers[0]
+		author = game.Developers[0]
 	}
 
 	update := playback.Update{
 		MediaItem: playback.MediaItem{
 			Title:    game.Name,
 			Subtitle: developer,
+			Author:   author,
 			Category: string(playback.Gaming),
 			Duration: 0,
 			Source:   string(playback.Steam),

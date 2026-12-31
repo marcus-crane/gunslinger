@@ -144,6 +144,7 @@ func GetCurrentlyPlaying(cfg config.Config, ps *playback.PlaybackSystem, client 
 		MediaItem: playback.MediaItem{
 			Title:    raProfile.LastGame.Title,
 			Subtitle: raProfile.LastGame.Developer,
+			Author:   raProfile.LastGame.Developer,
 			Category: string(playback.Gaming),
 			Duration: 0,
 			Source:   string(playback.RetroAchievements),
