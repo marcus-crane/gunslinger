@@ -165,7 +165,7 @@ func RegisterRoutes(mux *http.ServeMux, cfg config.Config, ps *playback.Playback
 			json.NewEncoder(w).Encode([]string{})
 			return
 		}
-		json.NewEncoder(w).Encode(current)
+		json.NewEncoder(w).Encode(playback.WithImageURLs(r, current))
 	})
 
 	mux.HandleFunc("/api/v4/history", func(w http.ResponseWriter, r *http.Request) {
@@ -183,10 +183,7 @@ func RegisterRoutes(mux *http.ServeMux, cfg config.Config, ps *playback.Playback
 			json.NewEncoder(w).Encode([]string{})
 			return
 		}
-		for i, result := range results {
-			results[i].Image = "/static/" + strings.ReplaceAll(result.ID, ":", ".") + ".jpeg"
-		}
-		json.NewEncoder(w).Encode(results)
+		json.NewEncoder(w).Encode(playback.WithImageURLs(r, results))
 	})
 
 	mux.HandleFunc("/api/v4/readwise/tags", func(w http.ResponseWriter, r *http.Request) {
