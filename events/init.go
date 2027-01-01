@@ -19,16 +19,24 @@ type Sessions struct {
 	ActiveSessions int64 `json:"active_sessions"`
 }
 
+type message func(*http.Request) []byte
+
 type Broker struct {
 	mu          sync.Mutex
-	subscribers map[chan []byte]struct{}
+	subscribers map[chan message]struct{}
 }
 
 func NewBroker() *Broker {
-	return &Broker{subscribers: make(map[chan []byte]struct{})}
+	return &Broker{subscribers: make(map[chan message]struct{})}
 }
 
 func (b *Broker) Publish(data []byte) {
+	b.PublishFor(func(*http.Request) []byte { return data })
+}
+
+// PublishFor lets each subscriber render the same snapshot for its own request.
+// Rendering runs outside the broker lock and may run concurrently.
+func (b *Broker) PublishFor(data func(*http.Request) []byte) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	for ch := range b.subscribers {
@@ -39,8 +47,8 @@ func (b *Broker) Publish(data []byte) {
 	}
 }
 
-func (b *Broker) subscribe() chan []byte {
-	ch := make(chan []byte, 8)
+func (b *Broker) subscribe() chan message {
+	ch := make(chan message, 8)
 	b.mu.Lock()
 	b.subscribers[ch] = struct{}{}
 	b.mu.Unlock()
@@ -49,7 +57,7 @@ func (b *Broker) subscribe() chan []byte {
 	return ch
 }
 
-func (b *Broker) unsubscribe(ch chan []byte) {
+func (b *Broker) unsubscribe(ch chan message) {
 	b.mu.Lock()
 	delete(b.subscribers, ch)
 	b.mu.Unlock()
@@ -80,7 +88,7 @@ func ServeSSE(w http.ResponseWriter, r *http.Request) {
 			return
 		case data := <-ch:
 			_ = rc.SetWriteDeadline(time.Now().Add(30 * time.Second))
-			_, err = fmt.Fprintf(w, "data: %s\n\n", data)
+			_, err = fmt.Fprintf(w, "data: %s\n\n", data(r))
 		case <-heartbeat.C:
 			_ = rc.SetWriteDeadline(time.Now().Add(30 * time.Second))
 			_, err = fmt.Fprint(w, ": ping\n\n")

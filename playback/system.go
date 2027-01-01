@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net/http"
+	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -174,10 +177,28 @@ func (ps *PlaybackSystem) CurrentPlayback() ([]FullPlaybackEntry, error) {
 			return nil, err
 		}
 	}
-	for i, entry := range state {
-		state[i].Image = "/static/" + strings.ReplaceAll(entry.ID, ":", ".") + ".jpeg"
-	}
 	return state, nil
+}
+
+// WithImageURLs resolves cover paths for one client without changing the snapshot
+// shared by event subscribers or writing a request host to the database.
+func WithImageURLs(r *http.Request, entries []FullPlaybackEntry) []FullPlaybackEntry {
+	cover := url.URL{Scheme: "http", Host: r.Host}
+	// Fly terminates TLS before forwarding requests to the app.
+	if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
+		cover.Scheme = "https"
+	}
+
+	result := slices.Clone(entries)
+	for i, entry := range result {
+		cover.Path = entry.Image
+		if !strings.HasPrefix(cover.Path, "/static/") {
+			// Older items may not have a local path from SaveCover.
+			cover.Path = "/static/" + strings.ReplaceAll(entry.ID, ":", ".") + ".jpeg"
+		}
+		result[i].Image = cover.String()
+	}
+	return result
 }
 
 func (ps *PlaybackSystem) broadcastEvent() {
@@ -186,8 +207,10 @@ func (ps *PlaybackSystem) broadcastEvent() {
 		slog.Error("Failed to load current playback for broadcast", slog.String("error", err.Error()))
 		return
 	}
-	jsonState, _ := json.Marshal(current)
-	events.Server.Publish(jsonState)
+	events.Server.PublishFor(func(r *http.Request) []byte {
+		jsonState, _ := json.Marshal(WithImageURLs(r, current))
+		return jsonState
+	})
 }
 
 func (ps *PlaybackSystem) RefreshCurrentPlayback() error {
